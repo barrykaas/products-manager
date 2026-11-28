@@ -12,16 +12,11 @@ export default defineConfig({
         }
     },
     server: {
+        // Same path layout as production (balans.kaasklup.nl/api/...):
+        // forward /api/v2 and /api/media to the local Django runserver.
         proxy: {
-            '/v2': {
-                target: 'http://localhost:8001',
-                // changeOrigin: true,
-                // rewrite: (path) => path.replace(/^\/api/, '')
-            },
-            '/media': {
-                target: 'http://localhost:8001',
-                // changeOrigin: true,
-                // rewrite: (path) => path.replace(/^\/media/, '')
+            '/api': {
+                target: 'http://127.0.0.1:8000',
             },
         }
     }
