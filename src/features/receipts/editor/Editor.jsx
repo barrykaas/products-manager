@@ -1,9 +1,9 @@
 import { Fragment, useState } from "react";
-import { Box, Checkbox, Paper, Stack, Table, TableBody, TableCell, TableContainer, TableFooter, TableHead, TableRow, Typography } from "@mui/material";
+import { Box, Button, Checkbox, Paper, Stack, Table, TableBody, TableCell, TableContainer, TableFooter, TableHead, TableRow, Typography } from "@mui/material";
 
 import QuickAddBox from "./QuickAddBox";
 import ReceiptItemRow from "./ReceiptItemRow";
-import { useReceipt, useReceiptItemDeleter, useReceiptItemMutation, useReceiptItems } from "../api";
+import { useReceipt, useReceiptEventSuggestions, useReceiptItemDeleter, useReceiptItemMutation, useReceiptItems } from "../api";
 import { formatEuro } from "src/utils/monetary";
 import { ProductPicker } from "src/features/products";
 import DeleteButton from "src/components/ui/DeleteButton";
@@ -13,6 +13,7 @@ import { ChooseEventButton, EventPicker } from "src/features/events";
 export function ReceiptEditor({ receiptId }) {
     const receiptItemsQuery = useReceiptItems(receiptId);
     const receiptQuery = useReceipt(receiptId);
+    const suggestionsQuery = useReceiptEventSuggestions(receiptId);
     const mutateListItem = useReceiptItemMutation(receiptId).mutate;
 
     const [selection, setSelection] = useState([]);
@@ -27,6 +28,15 @@ export function ReceiptEditor({ receiptId }) {
     const allItemIds = allItems.map(item => item.id);
     const someChecked = selection.length > 0;
     const onCheckAll = (state) => setSelection(state ? [...allItemIds] : []);
+
+    // Suggestions are optional: while loading or on error the editor works as before.
+    const suggestions = Object.fromEntries(
+        (suggestionsQuery.data?.items || []).map(s => [s.receipt_item, s])
+    );
+    const acceptable = allItems.filter(item => !item.event && Number.isInteger(suggestions[item.id]?.default));
+    const acceptSuggestions = () => acceptable.forEach(
+        item => mutateListItem({ id: item.id, event: suggestions[item.id].default })
+    );
 
     const handleNewItem = (listItem) => {
         listItem.receipt = receiptId;
@@ -58,10 +68,19 @@ export function ReceiptEditor({ receiptId }) {
                     }
                     {
                         someChecked ||
-                        <QuickAddBox
-                            handleListItem={handleNewItem}
-                            marketId={receipt?.market}
-                        />
+                        <Stack direction="row" spacing={1} alignItems="center">
+                            <Box sx={{ flexGrow: 1 }}>
+                                <QuickAddBox
+                                    handleListItem={handleNewItem}
+                                    marketId={receipt?.market}
+                                />
+                            </Box>
+                            {acceptable.length > 0 &&
+                                <Button variant="outlined" onClick={acceptSuggestions} sx={{ flexShrink: 0 }}>
+                                    Suggesties overnemen ({acceptable.length})
+                                </Button>
+                            }
+                        </Stack>
                     }
                 </Box>
                 <Table size="small">
@@ -109,6 +128,7 @@ export function ReceiptEditor({ receiptId }) {
                                     }}
                                     setCurrentEvent={setCurrentEvent}
                                     onReplaceProduct={onReplaceProduct}
+                                    suggestion={suggestions[item.id]}
                                 />
                             </Fragment>
                         )}

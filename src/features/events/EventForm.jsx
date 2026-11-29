@@ -48,10 +48,9 @@ export function EventForm({
         onSuccess: onSuccessfulDelete
     }).mutate;
     const mutateEvent = useEventMutation({
-        onSuccess: (response) => {
-            const newItem = response.data;
+        onSuccess: (event) => {      // the mutation already resolves to the saved event, not an axios response
             setSuccess('success');
-            onSuccessfulCreateEdit(newItem);
+            onSuccessfulCreateEdit(event);
         }
     }).mutate;
     const onDelete = () => {

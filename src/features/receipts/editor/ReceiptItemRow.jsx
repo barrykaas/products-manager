@@ -1,6 +1,6 @@
 import { AddCircle, FindReplace, RemoveCircle } from "src/components/icons";
 import { useState } from "react";
-import { Box, Checkbox, Icon, IconButton, InputAdornment, Stack, TableCell, TableRow, TextField, Tooltip } from "@mui/material";
+import { Box, Checkbox, Chip, Icon, IconButton, InputAdornment, Stack, TableCell, TableRow, TextField, Tooltip } from "@mui/material";
 
 import { roundDigits } from "src/utils/numbers";
 import CurrencyField from "src/components/form/CurrencyField";
@@ -8,12 +8,12 @@ import { useSettings } from "src/hooks/useSettings";
 import { useReceiptItemMutation } from "../api";
 import IdLabel from "src/components/ui/IdLabel";
 import { ProductContent, ProductFormDialog, useProduct } from "src/features/products";
-import { ChooseEventButton, EventCard, useEvent, EventPicker } from "src/features/events";
+import { ChooseEventButton, EventCard, useEvent, EventPicker, EventFormDialog } from "src/features/events";
 import DeleteButton from "src/components/ui/DeleteButton";
 import { toISODateString } from "src/utils/dateTime";
 
 
-export default function ReceiptItemRow({ item, selected, setSelected, setCurrentEvent, onReplaceProduct }) {
+export default function ReceiptItemRow({ item, selected, setSelected, setCurrentEvent, onReplaceProduct, suggestion }) {
     const [{ nerdInfo }] = useSettings();
     const receiptId = item.receipt;
     const mutateListItem = useReceiptItemMutation(receiptId).mutate;
@@ -82,7 +82,7 @@ export default function ReceiptItemRow({ item, selected, setSelected, setCurrent
                 />
             </TableCell>
             <TableCell sx={{ minWidth: '10rem' }}>
-                <EventCell receiptItem={item} setCurrentEvent={setCurrentEvent} showText={hover} />
+                <EventCell receiptItem={item} setCurrentEvent={setCurrentEvent} showText={hover} suggestion={suggestion} />
             </TableCell>
         </TableRow>
     );
@@ -211,12 +211,16 @@ function DiscreteQuantityField({ item, showButtons }) {
     );
 }
 
-function EventCell({ receiptItem, setCurrentEvent, showText = true }) {
+function EventCell({ receiptItem, setCurrentEvent, showText = true, suggestion }) {
     const eventQuery = useEvent(receiptItem?.event);
     const event = eventQuery.data;
     const [hover, setHover] = useState(false);
     const [eventPickerOpen, setEventPickerOpen] = useState(false);
+    const [newEventOpen, setNewEventOpen] = useState(false);
     const mutateListItem = useReceiptItemMutation(receiptItem?.receipt).mutate;
+    // the suggested option, unless the backend is unsure or suggests "no event"
+    const suggested = suggestion?.options.find(o => o.event === suggestion.default && o.event !== null);
+    const suggestsNew = typeof suggested?.event === 'string';    // 'new', 'new#2': event doesn't exist yet
 
     const handleSelectedEvent = (event) => mutateListItem({
         id: receiptItem.id,
@@ -235,9 +239,20 @@ function EventCell({ receiptItem, setCurrentEvent, showText = true }) {
 
     let content;
     if (!receiptItem?.event) {
-        if (showText) {
-            content = <ChooseEventButton onClick={() => setEventPickerOpen(true)} />;
-        }
+        content = (
+            <Stack spacing={0.5} alignItems="flex-start">
+                {suggested &&
+                    <SuggestionChip
+                        option={suggested}
+                        label={suggestsNew ? 'Nieuw event?' : suggested.name}
+                        onClick={() => suggestsNew
+                            ? setNewEventOpen(true)
+                            : handleSelectedEvent({ id: suggested.event })}
+                    />
+                }
+                {showText && <ChooseEventButton onClick={() => setEventPickerOpen(true)} />}
+            </Stack>
+        );
     } else if (eventQuery.isLoading) {
         return <div>Loading event...</div>;
     } else if (eventQuery.isError) {
@@ -276,7 +291,33 @@ function EventCell({ receiptItem, setCurrentEvent, showText = true }) {
                 onSelectEvent={handleSelectedEvent}
                 initialParams={pickerInitialParams}
             />
+            {suggestsNew &&
+                <EventFormDialog
+                    initialValues={{ date: new Date(suggested.date) }}
+                    open={newEventOpen}
+                    onClose={() => setNewEventOpen(false)}
+                    onSuccessfulCreateEdit={(event) => {
+                        setNewEventOpen(false);
+                        handleSelectedEvent(event);
+                    }}
+                />
+            }
         </>
+    );
+}
+
+function SuggestionChip({ option, label, onClick }) {
+    return (
+        <Tooltip title={<Box sx={{ whiteSpace: 'pre-line' }}>{option.reasons.join('\n')}</Box>}>
+            <Chip
+                label={`${label} · ${Math.round(option.p * 100)}%`}
+                onClick={onClick}
+                variant="outlined"
+                color="primary"
+                size="small"
+                sx={{ maxWidth: '100%', borderStyle: 'dashed' }}
+            />
+        </Tooltip>
     );
 }
 
